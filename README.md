@@ -1,50 +1,60 @@
-# User Profile Card Generator
+# ☕ Coffee Rating Application
 
-A responsive, premium full-stack web application designed to generate, validate, store, and display custom user profile cards. The application is built using a Python Flask API, an SQLite database, and a high-fidelity glassmorphic HTML/CSS/JS frontend dashboard.
+A full-stack web application that lets users discover and vote for their favorite coffee blends. Every vote is sent to a Flask backend, stored in SQLite, and reflected instantly on the UI — no page reload required.
+
+---
 
 ## 🚀 Features
 
-- **Dynamic Profile Generation:** Submit details via the interactive form to instantly render a beautiful user profile card.
-- **Glassmorphic UI Design:** High-fidelity visuals utilizing blur filters, neon glow border outlines, and modern fonts (Outfit & Inter).
-- **SQLite Database Integration:** All generated profiles are persisted in a database with timestamps.
-- **Curated Avatar Picker:** Quickly select from beautiful preset Unsplash profile images to skip typing URLs.
-- **Saved Profiles Gallery:** Browse previously generated profile cards from the database directly on the dashboard.
-- **Preview Retrieval:** Click any profile in the history gallery to load it back into the main preview pane.
-- **Comprehensive Validations:** Front-end and back-end checking for required inputs, email patterns, and URL syntax.
-- **Responsive Layout:** Adaptive column-collapsing grid built using modern CSS layout systems (Grid and Flexbox).
+- **Live Voting System** — Click "Vote" on any coffee card to instantly increment its count.
+- **Real-time UI Updates** — Vote counters, statistics, leaderboard, and Top Rated showcase all update live without refreshing the page.
+- **Search & Filter** — Instantly search coffees by name or description.
+- **Sort Options** — Sort by Most Voted, Least Voted, or Alphabetically.
+- **Statistics Dashboard** — Displays total coffees, total votes cast, and the current champion.
+- **Leaderboard** — Ranked list with animated progress bars and medal icons (🥇🥈🥉).
+- **Top Rated Showcase** — Highlighted showcase card for the highest-voted coffee.
+- **Warm Espresso UI** — Premium dark coffee-themed design with glassmorphism, micro-animations, and smooth hover effects.
+- **Toast Notifications** — Subtle slide-in toasts confirm every vote action.
+- **Persistent Database** — All votes are stored in SQLite and survive server restarts.
 
 ---
 
 ## 📂 Project Structure
 
 ```text
-UserProfileCardGenerator/
+User Profile Card Generator/
 │
 ├── backend/
-│   ├── app.py          # Main Flask Application & REST API Endpoints
-│   ├── models.py       # SQLite Database Setup & CRUD Functions
-│   └── database.db     # SQLite Database File (Auto-generated on startup)
+│   ├── app.py          # Flask application entry point
+│   ├── routes.py       # API Blueprint (GET /api/coffees, POST /api/vote, GET /api/stats)
+│   ├── models.py       # SQLite DB connection, schema, seeding & CRUD helpers
+│   └── database.db     # SQLite database (auto-generated on first run)
 │
 ├── frontend/
-│   ├── index.html      # Dashboard Structure & Form Layout
-│   ├── style.css       # Glassmorphism & Animations Stylesheet
-│   └── script.js       # Form Validation, AJAX Requests, & Card Rendering
+│   ├── index.html      # Main dashboard layout
+│   ├── style.css       # Espresso-theme design system + animations
+│   ├── script.js       # Fetch, render, vote, search, sort, leaderboard logic
+│   └── assets/
+│       ├── espresso.png
+│       ├── latte.png
+│       ├── cappuccino.png
+│       ├── americano.png
+│       ├── mocha.png
+│       └── cold_brew.png
 │
-└── README.md           # Project Documentation & Setup Guide
+└── README.md
 ```
 
 ---
 
 ## 🛠️ Prerequisites & Installation
 
-### 1. Install Python
-Ensure that Python 3.7 or higher is installed on your system. You can check your version by running:
+### 1. Install Python 3.7+
 ```bash
 python --version
 ```
 
 ### 2. Install Required Packages
-The Flask backend depends on `Flask` and `flask-cors`. Install them via pip:
 ```bash
 pip install flask flask-cors
 ```
@@ -53,69 +63,65 @@ pip install flask flask-cors
 
 ## 🏃 Run the Application
 
-### 1. Launch the Backend
-Navigate to the `backend/` folder and execute `app.py`. This will initialize the database and spin up the local development server:
+### Start the Backend
+Navigate to the project root and run:
 ```bash
 python backend/app.py
 ```
-Upon successful start, you will see output indicating that the server is running on:
-`http://127.0.0.1:5000`
+The server starts at **http://127.0.0.1:5000**
 
-### 2. Open the Frontend
-Since the Flask app serves the static files from the `frontend/` directory, you can simply open:
-👉 **[http://127.0.0.1:5000](http://127.0.0.1:5000)** in your browser!
+On first run, the database is automatically created and seeded with 6 coffees.
 
-*Alternatively, you can open `frontend/index.html` directly in your browser or run it using a standard static server (e.g. VS Code Live Server).*
+### Open the Frontend
+Open your browser and visit:
+👉 **http://127.0.0.1:5000**
 
 ---
 
 ## 📊 API Reference
 
-### 1. Create a Profile
-- **Endpoint:** `POST /generate-profile`
-- **Headers:** `Content-Type: application/json`
-- **Body Example:**
-  ```json
-  {
-    "name": "Alex Johnson",
-    "bio": "Passionate web developer and AI enthusiast.",
-    "image_url": "https://example.com/profile.jpg",
-    "email": "alex@example.com",
-    "location": "Chennai"
-  }
-  ```
-- **Response Example (201 Created):**
-  ```json
-  {
-    "success": true,
-    "profile": {
-      "id": 1,
-      "name": "Alex Johnson",
-      "bio": "Passionate web developer and AI enthusiast.",
-      "image_url": "https://example.com/profile.jpg",
-      "email": "alex@example.com",
-      "location": "Chennai",
-      "created_at": "2026-06-17 15:00:00"
-    }
-  }
-  ```
+### GET /api/coffees
+Returns all coffees.
+```json
+[
+  { "id": 1, "name": "Espresso", "description": "Strong and concentrated coffee", "image": "espresso.png", "votes": 0 }
+]
+```
 
-### 2. Get All Profiles
-- **Endpoint:** `GET /profiles`
-- **Response Example (200 OK):**
-  ```json
-  {
-    "success": true,
-    "profiles": [
-      {
-        "id": 1,
-        "name": "Alex Johnson",
-        "bio": "Passionate web developer and AI enthusiast.",
-        "image_url": "https://example.com/profile.jpg",
-        "email": "alex@example.com",
-        "location": "Chennai",
-        "created_at": "2026-06-17 15:00:00"
-      }
-    ]
-  }
-  ```
+### POST /api/vote
+Vote for a coffee by ID.
+```json
+// Request
+{ "coffee_id": 1 }
+
+// Response
+{ "success": true, "new_votes": 1 }
+```
+
+### GET /api/stats
+Returns statistics and leaderboard data.
+```json
+{
+  "total_coffees": 6,
+  "total_votes": 42,
+  "top_rated": { "id": 1, "name": "Espresso", "votes": 15 },
+  "leaderboard": [ ... ]
+}
+```
+
+---
+
+## 🎨 Design System
+
+| Token          | Value                  |
+|----------------|------------------------|
+| Font (Headers) | Playfair Display       |
+| Font (Body)    | Plus Jakarta Sans      |
+| Espresso Dark  | `#1a0a00`              |
+| Amber Accent   | `#c8701a`              |
+| Gold Highlight | `#f0b429`              |
+| Cream Text     | `#fdf6ec`              |
+
+---
+
+Built with ❤️ using **Flask · SQLite · Vanilla CSS/JS**

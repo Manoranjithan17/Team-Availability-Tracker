@@ -1,153 +1,148 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>User Profile Card Generator - Dashboard</title>
-    <!-- CSS Stylesheet -->
-    <link rel="stylesheet" href="style.css">
-    <!-- FontAwesome Icons for modern look -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coffee Rating App — Vote for Your Favorite Brew</title>
+  <meta name="description" content="Discover and vote for your favorite coffee blends. Real-time voting, live leaderboards, and rich statistics for coffee lovers." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-    <!-- Notification Toast Container -->
-    <div class="notification-container" id="toastContainer"></div>
-
-    <div class="app-container">
-        <!-- Application Header -->
-        <header>
-            <h1>User Profile Card Generator</h1>
-            <p>Generate, save, and browse professional digital business cards instantly</p>
-        </header>
-
-        <!-- Main Dashboard Section -->
-        <main class="dashboard-grid">
-            
-            <!-- Left Side: Profile Form -->
-            <section class="glass-panel">
-                <h2 class="form-title">
-                    <i class="fa-solid fa-address-card"></i> Profile Details
-                </h2>
-                
-                <form id="profileForm" novalidate>
-                    <!-- Name Input -->
-                    <div class="form-group">
-                        <label for="name">Full Name <span class="required">*</span></label>
-                        <div class="input-wrapper">
-                            <input type="text" id="name" class="form-control" placeholder="e.g. Alex Johnson" required>
-                            <i class="fa-solid fa-user"></i>
-                        </div>
-                    </div>
-
-                    <!-- Bio Input -->
-                    <div class="form-group">
-                        <label for="bio">Bio / About Me <span class="required">*</span></label>
-                        <textarea id="bio" class="form-control" placeholder="Tell us about yourself, your skills, or your passions..." required></textarea>
-                    </div>
-
-                    <!-- Profile Image URL Input -->
-                    <div class="form-group">
-                        <label for="imageUrl">Profile Image URL <span class="required">*</span></label>
-                        <div class="input-wrapper">
-                            <input type="url" id="imageUrl" class="form-control" placeholder="e.g. https://images.unsplash.com/..." required>
-                            <i class="fa-solid fa-image"></i>
-                        </div>
-                        
-                        <!-- Quick Select Avatars -->
-                        <div class="avatar-selector">
-                            <span class="avatar-selector-label">Or choose a pre-configured avatar:</span>
-                            <div class="avatar-options">
-                                <div class="avatar-option" data-url="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80">
-                                    <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80" alt="Avatar Male 1">
-                                </div>
-                                <div class="avatar-option" data-url="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80">
-                                    <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=80&q=80" alt="Avatar Female 1">
-                                </div>
-                                <div class="avatar-option" data-url="https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80">
-                                    <img src="https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=80&q=80" alt="Avatar Male 2">
-                                </div>
-                                <div class="avatar-option" data-url="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=200&q=80">
-                                    <img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=80&q=80" alt="Avatar Female 2">
-                                </div>
-                                <div class="avatar-option" data-url="https://images.unsplash.com/photo-1607746882042-944635dfe10e?auto=format&fit=crop&w=200&q=80">
-                                    <img src="https://images.unsplash.com/photo-1607746882042-944635dfe10e?auto=format&fit=crop&w=80&q=80" alt="Avatar Tech">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Email Input (Optional) -->
-                    <div class="form-group">
-                        <label for="email">Email Address <span class="text-muted">(Optional)</span></label>
-                        <div class="input-wrapper">
-                            <input type="email" id="email" class="form-control" placeholder="e.g. alex@example.com">
-                            <i class="fa-solid fa-envelope"></i>
-                        </div>
-                    </div>
-
-                    <!-- Location Input (Optional) -->
-                    <div class="form-group">
-                        <label for="location">Location <span class="text-muted">(Optional)</span></label>
-                        <div class="input-wrapper">
-                            <input type="text" id="location" class="form-control" placeholder="e.g. Chennai, India">
-                            <i class="fa-solid fa-location-dot"></i>
-                        </div>
-                    </div>
-
-                    <!-- Submit Button -->
-                    <button type="submit" id="submitBtn" class="btn-submit">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Profile Card
-                    </button>
-                </form>
-            </section>
-
-            <!-- Right Side: Preview Panel -->
-            <section class="glass-panel preview-container">
-                <!-- Loading Overlay -->
-                <div class="loading-overlay" id="loadingOverlay">
-                    <div class="spinner"></div>
-                    <div class="loading-text">Generating Card...</div>
-                </div>
-
-                <!-- Preview Placeholder State -->
-                <div class="preview-placeholder" id="previewPlaceholder">
-                    <i class="fa-regular fa-id-card"></i>
-                    <h3>Real-time Preview</h3>
-                    <p>Enter your profile details on the left to generate your card instantly.</p>
-                </div>
-
-                <!-- Active Rendered Profile Card -->
-                <div id="activeCardContainer" style="display: none; width: 100%;">
-                    <!-- Rendered dynamically in script.js -->
-                </div>
-            </section>
-        </main>
-
-        <!-- History Dashboard Section -->
-        <section class="glass-panel history-section">
-            <div class="history-header">
-                <h2>Saved Profiles Gallery</h2>
-                <p id="savedCount">0 profiles saved</p>
-            </div>
-            
-            <!-- Cards list -->
-            <div class="history-grid" id="historyGrid">
-                <!-- Populated dynamically via GET /profiles -->
-                <div class="no-history">
-                    <i class="fa-regular fa-folder-open"></i>
-                    <p>No profile cards created yet. Fill the form to get started!</p>
-                </div>
-            </div>
-        </section>
-
-        <!-- Footer -->
-        <footer>
-            <p>&copy; 2026 User Profile Card Generator. Built with Python Flask &amp; SQLite. | <a href="#" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); return false;"><i class="fa-solid fa-arrow-up"></i> Back to top</a></p>
-        </footer>
+  <!-- ========== HEADER ========== -->
+  <header class="site-header" role="banner">
+    <div class="header-inner">
+      <div class="header-brand">
+        <div class="header-logo" aria-hidden="true">☕</div>
+        <div class="header-text">
+          <h1 class="header-title">Coffee Rating</h1>
+          <p class="header-subtitle">Cast your vote. Crown the champion brew.</p>
+        </div>
+      </div>
+      <div class="header-badge">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>Live Voting</span>
+      </div>
     </div>
+  </header>
 
-    <!-- JavaScript logic -->
-    <script src="script.js"></script>
+  <!-- ========== MAIN ========== -->
+  <main class="main-content" role="main">
+
+    <!-- Stats Dashboard -->
+    <section class="stats-section" aria-label="Statistics Dashboard">
+      <div class="stats-grid">
+        <div class="stat-card" id="stat-coffees">
+          <div class="stat-icon" aria-hidden="true">🫘</div>
+          <div class="stat-body">
+            <span class="stat-number" id="total-coffees-count">—</span>
+            <span class="stat-label">Total Coffees</span>
+          </div>
+        </div>
+        <div class="stat-card featured" id="stat-votes">
+          <div class="stat-icon" aria-hidden="true">🗳️</div>
+          <div class="stat-body">
+            <span class="stat-number" id="total-votes-count">—</span>
+            <span class="stat-label">Total Votes Cast</span>
+          </div>
+        </div>
+        <div class="stat-card" id="stat-top">
+          <div class="stat-icon" aria-hidden="true">🏆</div>
+          <div class="stat-body">
+            <span class="stat-number stat-name" id="top-coffee-name">—</span>
+            <span class="stat-label">Current Champion</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Search & Sort Controls -->
+    <section class="controls-section" aria-label="Search and Sort Controls">
+      <div class="controls-inner">
+        <div class="search-wrapper">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="Search coffees…"
+            aria-label="Search coffees"
+            autocomplete="off"
+          />
+        </div>
+        <div class="sort-wrapper">
+          <label for="sort-select" class="sort-label">Sort by</label>
+          <select id="sort-select" class="sort-select" aria-label="Sort coffees">
+            <option value="most-voted">Most Voted</option>
+            <option value="least-voted">Least Voted</option>
+            <option value="alphabetical">Alphabetical</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Layout: Coffee Grid + Sidebar -->
+    <div class="content-layout">
+
+      <!-- Coffee Cards Grid -->
+      <section class="coffee-section" aria-label="Coffee Cards">
+        <div class="coffee-grid" id="coffee-grid" role="list">
+          <!-- Dynamically populated by script.js -->
+          <div class="loading-state" id="loading-state" aria-live="polite">
+            <div class="spinner" aria-hidden="true"></div>
+            <p>Brewing your list…</p>
+          </div>
+        </div>
+        <p class="no-results hidden" id="no-results" aria-live="polite">No coffees found matching your search.</p>
+      </section>
+
+      <!-- Sidebar -->
+      <aside class="sidebar" aria-label="Leaderboard and Top Rated">
+
+        <!-- Top Rated Showcase -->
+        <div class="showcase-card" id="showcase-card">
+          <div class="showcase-header">
+            <span class="showcase-crown" aria-hidden="true">👑</span>
+            <h2 class="showcase-title">Top Rated</h2>
+          </div>
+          <div class="showcase-body" id="showcase-body">
+            <div class="showcase-placeholder">Cast the first vote!</div>
+          </div>
+        </div>
+
+        <!-- Leaderboard -->
+        <div class="leaderboard-card" id="leaderboard-card">
+          <div class="leaderboard-header">
+            <span aria-hidden="true">📊</span>
+            <h2 class="leaderboard-title">Leaderboard</h2>
+          </div>
+          <ol class="leaderboard-list" id="leaderboard-list" aria-label="Coffee vote rankings">
+            <!-- Dynamically populated -->
+          </ol>
+        </div>
+
+      </aside>
+    </div>
+  </main>
+
+  <!-- ========== FOOTER ========== -->
+  <footer class="site-footer" role="contentinfo">
+    <div class="footer-inner">
+      <p class="footer-brand">☕ Coffee Rating App</p>
+      <p class="footer-stats">
+        <span id="footer-coffees">0</span> coffees ·
+        <span id="footer-votes">0</span> total votes
+      </p>
+      <p class="footer-copy">Built with Flask · SQLite · Vanilla JS</p>
+    </div>
+  </footer>
+
+  <!-- Toast Notifications Container -->
+  <div class="toast-container" id="toast-container" aria-live="assertive" aria-atomic="true"></div>
+
+  <script src="script.js"></script>
 </body>
 </html>

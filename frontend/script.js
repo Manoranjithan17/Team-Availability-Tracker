@@ -1,323 +1,356 @@
-// API Base URL config: handles running frontend via file://, a static server, or directly from Flask
-const API_BASE = (window.location.protocol === 'file:' || !window.location.origin.includes('5000'))
-    ? 'http://127.0.0.1:5000'
-    : '';
+/**
+ * Coffee Rating App — Frontend Logic
+ * Handles: API communication, rendering, search, sort, voting, animations, toasts
+ */
 
-// DOM Elements
-const profileForm = document.getElementById('profileForm');
-const nameInput = document.getElementById('name');
-const bioInput = document.getElementById('bio');
-const imageUrlInput = document.getElementById('imageUrl');
-const emailInput = document.getElementById('email');
-const locationInput = document.getElementById('location');
-const submitBtn = document.getElementById('submitBtn');
-const loadingOverlay = document.getElementById('loadingOverlay');
-const previewPlaceholder = document.getElementById('previewPlaceholder');
-const activeCardContainer = document.getElementById('activeCardContainer');
-const historyGrid = document.getElementById('historyGrid');
-const savedCountText = document.getElementById('savedCount');
-const toastContainer = document.getElementById('toastContainer');
-const avatarOptions = document.querySelectorAll('.avatar-option');
+const API_BASE = 'http://127.0.0.1:5000/api';
 
-// Initialize Dashboard
+// ===================== STATE =====================
+let coffees = [];        // Local cache of all coffees
+let searchQuery = '';
+let sortMode = 'most-voted';
+
+// ===================== DOM REFERENCES =====================
+const coffeeGrid     = document.getElementById('coffee-grid');
+const loadingState   = document.getElementById('loading-state');
+const noResults      = document.getElementById('no-results');
+const searchInput    = document.getElementById('search-input');
+const sortSelect     = document.getElementById('sort-select');
+
+// Stats
+const totalCoffeesEl = document.getElementById('total-coffees-count');
+const totalVotesEl   = document.getElementById('total-votes-count');
+const topCoffeeEl    = document.getElementById('top-coffee-name');
+
+// Sidebar
+const showcaseBody    = document.getElementById('showcase-body');
+const leaderboardList = document.getElementById('leaderboard-list');
+
+// Footer
+const footerCoffees = document.getElementById('footer-coffees');
+const footerVotes   = document.getElementById('footer-votes');
+
+// Toast
+const toastContainer = document.getElementById('toast-container');
+
+// ===================== INIT =====================
 document.addEventListener('DOMContentLoaded', () => {
-    loadSavedProfiles();
-    setupAvatarPicker();
+  fetchAndRender();
+
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value.trim().toLowerCase();
+    renderGrid();
+  });
+
+  sortSelect.addEventListener('change', () => {
+    sortMode = sortSelect.value;
+    renderGrid();
+  });
 });
 
-// Setup Quick Select Avatars
-function setupAvatarPicker() {
-    avatarOptions.forEach(option => {
-        option.addEventListener('click', () => {
-            // Remove selection from others
-            avatarOptions.forEach(opt => opt.classList.remove('selected'));
-            
-            // Add selection to clicked avatar
-            option.classList.add('selected');
-            
-            // Populate input
-            const url = option.getAttribute('data-url');
-            imageUrlInput.value = url;
-            
-            showToast('Avatar selected!', 'success');
-        });
-    });
+// ===================== API CALLS =====================
 
-    // Remove selection outline if user manually edits URL input
-    imageUrlInput.addEventListener('input', () => {
-        avatarOptions.forEach(opt => opt.classList.remove('selected'));
-    });
+/** Fetch all coffees from the backend */
+async function fetchCoffees() {
+  const res = await fetch(`${API_BASE}/coffees`);
+  if (!res.ok) throw new Error(`Failed to fetch coffees (${res.status})`);
+  return res.json();
 }
 
-// Validation Utilities
-function validateEmail(email) {
-    const regex = /^[\w\.-]+@[\w\.-]+\.\w+$/;
-    return regex.test(email);
+/** Post a vote for the given coffee ID */
+async function postVote(coffeeId) {
+  const res = await fetch(`${API_BASE}/vote`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ coffee_id: coffeeId })
+  });
+  if (!res.ok) throw new Error(`Vote failed (${res.status})`);
+  return res.json();
 }
 
-function validateURL(url) {
-    try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch (_) {
-        return false;
+// ===================== MAIN FETCH + RENDER =====================
+
+async function fetchAndRender() {
+  showLoading(true);
+  try {
+    coffees = await fetchCoffees();
+    renderGrid();
+    updateStats();
+    updateSidebar();
+  } catch (err) {
+    console.error(err);
+    showToast('Could not load coffees. Is the server running?', 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ===================== RENDER COFFEE GRID =====================
+
+/** Sort + filter, then re-render the coffee grid */
+function renderGrid() {
+  let list = [...coffees];
+
+  // Filter
+  if (searchQuery) {
+    list = list.filter(c =>
+      c.name.toLowerCase().includes(searchQuery) ||
+      (c.description || '').toLowerCase().includes(searchQuery)
+    );
+  }
+
+  // Sort
+  switch (sortMode) {
+    case 'most-voted':
+      list.sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+      break;
+    case 'least-voted':
+      list.sort((a, b) => a.votes - b.votes || a.name.localeCompare(b.name));
+      break;
+    case 'alphabetical':
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      break;
+  }
+
+  // Clear grid (except loading)
+  const existingCards = coffeeGrid.querySelectorAll('.coffee-card');
+  existingCards.forEach(c => c.remove());
+
+  // No results message
+  if (list.length === 0) {
+    noResults.classList.remove('hidden');
+    return;
+  }
+  noResults.classList.add('hidden');
+
+  // Render cards with staggered animation delay
+  list.forEach((coffee, i) => {
+    const card = buildCard(coffee, i);
+    coffeeGrid.appendChild(card);
+  });
+}
+
+/** Builds a coffee card DOM element */
+function buildCard(coffee, index) {
+  const card = document.createElement('article');
+  card.className = 'coffee-card';
+  card.setAttribute('role', 'listitem');
+  card.setAttribute('data-id', coffee.id);
+  card.style.animationDelay = `${index * 0.06}s`;
+
+  const imgSrc = `assets/${coffee.image}`;
+  const voteWord = coffee.votes === 1 ? 'vote' : 'votes';
+
+  card.innerHTML = `
+    <div class="card-image-wrap">
+      <img
+        class="card-img"
+        src="${imgSrc}"
+        alt="A cup of ${escHtml(coffee.name)}"
+        loading="lazy"
+        onerror="this.src='assets/espresso.png'"
+      />
+      <div class="vote-badge" id="badge-${coffee.id}">
+        ☕ <span class="badge-count">${coffee.votes}</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3 class="card-name">${escHtml(coffee.name)}</h3>
+      <p class="card-desc">${escHtml(coffee.description || '')}</p>
+      <button
+        class="vote-btn"
+        id="vote-btn-${coffee.id}"
+        aria-label="Vote for ${escHtml(coffee.name)}"
+        onclick="handleVote(${coffee.id}, this)"
+      >
+        ☕ Vote for ${escHtml(coffee.name)}
+      </button>
+    </div>
+  `;
+
+  return card;
+}
+
+// ===================== VOTING =====================
+
+async function handleVote(coffeeId, btn) {
+  // Ripple effect
+  createRipple(btn, event);
+
+  // Disable button while request is in flight
+  btn.classList.add('loading');
+  btn.textContent = 'Voting…';
+
+  try {
+    const result = await postVote(coffeeId);
+
+    if (result.success) {
+      // Update local cache
+      const coffee = coffees.find(c => c.id === coffeeId);
+      if (coffee) coffee.votes = result.new_votes;
+
+      // Update the badge on the card
+      updateBadge(coffeeId, result.new_votes);
+
+      // Refresh stats and sidebar
+      updateStats();
+      updateSidebar();
+
+      showToast(`Voted for ${coffee ? coffee.name : 'coffee'}! ☕`, 'success');
+    } else {
+      showToast(result.error || 'Vote failed. Try again.', 'error');
     }
+  } catch (err) {
+    console.error(err);
+    showToast('Network error. Is the backend running?', 'error');
+  } finally {
+    btn.classList.remove('loading');
+    const coffee = coffees.find(c => c.id === coffeeId);
+    btn.textContent = `☕ Vote for ${coffee ? coffee.name : 'this coffee'}`;
+  }
 }
 
-// XSS Prevention Utility
-function escapeHTML(str) {
-    if (!str) return '';
-    return str
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+/** Animates and updates the vote badge on a card */
+function updateBadge(coffeeId, newVotes) {
+  const badge = document.getElementById(`badge-${coffeeId}`);
+  if (!badge) return;
+  const countEl = badge.querySelector('.badge-count');
+  if (countEl) countEl.textContent = newVotes;
+  badge.classList.remove('pulse');
+  void badge.offsetWidth; // Force reflow to restart animation
+  badge.classList.add('pulse');
+  badge.addEventListener('animationend', () => badge.classList.remove('pulse'), { once: true });
 }
 
-// Date Formatter
-function formatDate(dateString) {
-    if (!dateString) return 'Recent';
-    try {
-        // SQLite dates look like "2026-06-17 20:35:21" or similar
-        // Convert spaces to 'T' for proper JS parsing if needed
-        const formattedString = dateString.replace(' ', 'T');
-        const date = new Date(formattedString);
-        
-        // Fallback for invalid dates
-        if (isNaN(date.getTime())) {
-            return dateString.split(' ')[0] || 'Recent';
-        }
-        
-        return date.toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-        });
-    } catch (_) {
-        return 'Recent';
-    }
+// ===================== STATS DASHBOARD =====================
+
+function updateStats() {
+  const total = coffees.reduce((sum, c) => sum + c.votes, 0);
+  const top   = coffees.reduce((best, c) => c.votes > (best?.votes ?? -1) ? c : best, null);
+
+  animateNumber(totalCoffeesEl, coffees.length);
+  animateNumber(totalVotesEl, total);
+  topCoffeeEl.textContent = top ? top.name : '—';
+
+  // Footer
+  footerCoffees.textContent = coffees.length;
+  footerVotes.textContent   = total;
 }
 
-// Toast Notifications System
-function showToast(message, type = 'success') {
-    const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
-    
-    const icon = type === 'success' 
-        ? '<i class="fa-solid fa-circle-check"></i>' 
-        : '<i class="fa-solid fa-circle-exclamation"></i>';
-        
-    toast.innerHTML = `
-        ${icon}
-        <span>${message}</span>
-    `;
-    
-    toastContainer.appendChild(toast);
-    
-    // Trigger slide-in animation
-    setTimeout(() => {
-        toast.classList.add('show');
-    }, 10);
-    
-    // Remove toast after 4 seconds
-    setTimeout(() => {
-        toast.classList.remove('show');
-        setTimeout(() => {
-            toast.remove();
-        }, 400);
-    }, 4000);
+/** Animates a counter element from its current value to a new target */
+function animateNumber(el, target) {
+  const current = parseInt(el.textContent) || 0;
+  if (current === target) return;
+
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  el.classList.add('pop');
+  el.addEventListener('animationend', () => el.classList.remove('pop'), { once: true });
+
+  el.textContent = target;
 }
 
-// Render Profile Card in Preview Pane
-function renderPreviewCard(profile) {
-    // Hide placeholder
-    previewPlaceholder.style.display = 'none';
-    
-    // Construct Card HTML
-    const emailSection = profile.email 
-        ? `<a href="mailto:${profile.email}" class="card-info-item" target="_blank">
-             <i class="fa-solid fa-envelope"></i>
-             <span>${escapeHTML(profile.email)}</span>
-           </a>`
-        : '';
-        
-    const locationSection = profile.location
-        ? `<div class="card-location">
-             <i class="fa-solid fa-location-dot"></i>
-             <span>${escapeHTML(profile.location)}</span>
-           </div>`
-        : '';
+// ===================== SIDEBAR (SHOWCASE + LEADERBOARD) =====================
 
-    activeCardContainer.innerHTML = `
-        <div class="profile-card">
-            <div class="card-header-bg"></div>
-            <div class="card-body">
-                <div class="card-avatar-wrapper">
-                    <img src="${profile.image_url}" class="card-avatar" alt="${escapeHTML(profile.name)}" 
-                         onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80';">
-                </div>
-                <h3 class="card-name">${escapeHTML(profile.name)}</h3>
-                ${locationSection}
-                <p class="card-bio">${escapeHTML(profile.bio)}</p>
-                <div class="card-divider"></div>
-                <div class="card-info">
-                    ${emailSection}
-                    <div class="card-info-item">
-                        <i class="fa-solid fa-calendar-days"></i>
-                        <span>Saved: ${formatDate(profile.created_at)}</span>
-                    </div>
-                </div>
-            </div>
+function updateSidebar() {
+  updateShowcase();
+  updateLeaderboard();
+}
+
+function updateShowcase() {
+  const sorted = [...coffees].sort((a, b) => b.votes - a.votes);
+  const top = sorted[0];
+
+  if (!top || top.votes === 0) {
+    showcaseBody.innerHTML = `<div class="showcase-placeholder">Cast the first vote!</div>`;
+    return;
+  }
+
+  showcaseBody.innerHTML = `
+    <div class="showcase-img-wrap">
+      <img
+        class="showcase-img"
+        src="assets/${top.image}"
+        alt="${escHtml(top.name)}"
+        onerror="this.src='assets/espresso.png'"
+      />
+    </div>
+    <p class="showcase-name">${escHtml(top.name)}</p>
+    <p class="showcase-votes">🏆 ${top.votes} ${top.votes === 1 ? 'vote' : 'votes'}</p>
+  `;
+}
+
+function updateLeaderboard() {
+  const sorted = [...coffees].sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+  const maxVotes = sorted[0]?.votes || 1;
+  const medals = ['🥇', '🥈', '🥉'];
+
+  leaderboardList.innerHTML = '';
+  sorted.forEach((coffee, i) => {
+    const pct = maxVotes > 0 ? Math.max(4, Math.round((coffee.votes / maxVotes) * 100)) : 4;
+    const rankDisplay = medals[i] || `${i + 1}`;
+    const li = document.createElement('li');
+    li.className = 'leaderboard-item';
+    li.style.animationDelay = `${i * 0.05}s`;
+    li.innerHTML = `
+      <span class="lb-rank">${rankDisplay}</span>
+      <div class="lb-info">
+        <div class="lb-name">${escHtml(coffee.name)}</div>
+        <div class="lb-bar-wrap">
+          <div class="lb-bar" style="width: ${pct}%"></div>
         </div>
+      </div>
+      <span class="lb-votes">${coffee.votes}</span>
     `;
-    
-    activeCardContainer.style.display = 'block';
+    leaderboardList.appendChild(li);
+  });
 }
 
-// Fetch Saved Profiles from Database
-async function loadSavedProfiles() {
-    try {
-        const response = await fetch(`${API_BASE}/profiles`);
-        const data = await response.json();
-        
-        if (!data.success) {
-            console.error('Failed to fetch profiles:', data.error);
-            return;
-        }
-        
-        const profiles = data.profiles || [];
-        savedCountText.textContent = `${profiles.length} profile${profiles.length === 1 ? '' : 's'} saved`;
-        
-        if (profiles.length === 0) {
-            historyGrid.innerHTML = `
-                <div class="no-history">
-                    <i class="fa-regular fa-folder-open"></i>
-                    <p>No profile cards created yet. Fill the form to get started!</p>
-                </div>
-            `;
-            return;
-        }
-        
-        historyGrid.innerHTML = '';
-        
-        profiles.forEach(profile => {
-            const card = document.createElement('div');
-            card.className = 'history-card';
-            card.innerHTML = `
-                <img src="${profile.image_url}" class="history-card-avatar" alt="${escapeHTML(profile.name)}" 
-                     onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80';">
-                <div class="history-card-info">
-                    <div class="history-card-name">${escapeHTML(profile.name)}</div>
-                    ${profile.location ? `<div class="history-card-location">${escapeHTML(profile.location)}</div>` : ''}
-                    <div class="history-card-date">${formatDate(profile.created_at)}</div>
-                </div>
-            `;
-            
-            // Add click event to load history card back to preview pane
-            card.addEventListener('click', () => {
-                renderPreviewCard(profile);
-                activeCardContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                showToast(`Viewing profile card of ${profile.name}`, 'success');
-            });
-            
-            historyGrid.appendChild(card);
-        });
-        
-    } catch (err) {
-        console.error('Error fetching profiles:', err);
-    }
+// ===================== UTILITIES =====================
+
+/** Show or hide the loading spinner */
+function showLoading(show) {
+  if (show) {
+    loadingState.style.display = 'flex';
+  } else {
+    loadingState.style.display = 'none';
+  }
 }
 
-// Form Submission & POST Request
-profileForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    
-    // Clear previous form validation highlights
-    const inputs = profileForm.querySelectorAll('.form-control');
-    inputs.forEach(input => input.style.borderColor = '');
-    
-    const name = nameInput.value.trim();
-    const bio = bioInput.value.trim();
-    const imageUrl = imageUrlInput.value.trim();
-    const email = emailInput.value.trim();
-    const location = locationInput.value.trim();
-    
-    // Front-end Validations
-    let validationErrors = [];
-    
-    if (!name) {
-        validationErrors.push("Name is required.");
-        nameInput.style.borderColor = 'var(--error)';
-    }
-    if (!bio) {
-        validationErrors.push("Bio is required.");
-        bioInput.style.borderColor = 'var(--error)';
-    }
-    if (!imageUrl) {
-        validationErrors.push("Profile Image URL is required.");
-        imageUrlInput.style.borderColor = 'var(--error)';
-    } else if (!validateURL(imageUrl)) {
-        validationErrors.push("Image URL must start with http:// or https://.");
-        imageUrlInput.style.borderColor = 'var(--error)';
-    }
-    
-    if (email && !validateEmail(email)) {
-        validationErrors.push("Please provide a valid email format.");
-        emailInput.style.borderColor = 'var(--error)';
-    }
-    
-    if (validationErrors.length > 0) {
-        validationErrors.forEach(err => showToast(err, 'error'));
-        return;
-    }
-    
-    // Prepare JSON Request payload
-    const payload = {
-        name,
-        bio,
-        image_url: imageUrl,
-        email: email || null,
-        location: location || null
-    };
-    
-    // Show Loading Overlay
-    loadingOverlay.classList.add('active');
-    submitBtn.disabled = true;
-    
-    try {
-        const response = await fetch(`${API_BASE}/generate-profile`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(payload)
-        });
-        
-        const result = await response.json();
-        
-        if (response.ok && result.success) {
-            // Render Card in Preview
-            renderPreviewCard(result.profile);
-            showToast("Profile card generated and saved successfully!", "success");
-            
-            // Reset Form and selections
-            profileForm.reset();
-            avatarOptions.forEach(opt => opt.classList.remove('selected'));
-            
-            // Reload Gallery History
-            await loadSavedProfiles();
-        } else {
-            // Backend validation errors returned
-            const backendErrors = result.errors || [result.error || "Failed to generate profile."];
-            backendErrors.forEach(err => showToast(err, 'error'));
-        }
-    } catch (err) {
-        console.error('Request failed:', err);
-        showToast("Server connection error. Please make sure the Flask backend is running.", "error");
-    } finally {
-        // Hide Loading Overlay
-        loadingOverlay.classList.remove('active');
-        submitBtn.disabled = false;
-    }
-});
+/** Create a ripple effect at the click position inside a button */
+function createRipple(btn, evt) {
+  const rect   = btn.getBoundingClientRect();
+  const size   = Math.max(btn.offsetWidth, btn.offsetHeight);
+  const x      = (evt?.clientX ?? rect.left + rect.width / 2) - rect.left - size / 2;
+  const y      = (evt?.clientY ?? rect.top + rect.height / 2) - rect.top - size / 2;
+  const ripple = document.createElement('span');
+  ripple.className = 'ripple';
+  ripple.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px;`;
+  btn.appendChild(ripple);
+  ripple.addEventListener('animationend', () => ripple.remove());
+}
+
+/** Show a toast notification */
+function showToast(msg, type = 'success') {
+  const icon  = type === 'success' ? '✅' : '❌';
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${escHtml(msg)}</span>`;
+  toastContainer.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.animation = 'toast-out 0.3s ease forwards';
+    toast.addEventListener('animationend', () => toast.remove());
+  }, 3200);
+}
+
+/** Escape HTML special characters to prevent XSS */
+function escHtml(str) {
+  if (!str) return '';
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
