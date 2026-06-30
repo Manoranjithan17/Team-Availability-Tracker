@@ -1,356 +1,322 @@
 /**
- * Coffee Rating App — Frontend Logic
- * Handles: API communication, rendering, search, sort, voting, animations, toasts
+ * Team Availability Tracker — Frontend Controller
+ * Handles state management, DOM rendering, search, filtering, database syncing, and toast notifications.
  */
 
-const API_BASE = 'http://127.0.0.1:5000/api';
+// API Base URL (Relative path to work seamlessly on same origin)
+const API_BASE = '/members';
 
-// ===================== STATE =====================
-let coffees = [];        // Local cache of all coffees
-let searchQuery = '';
-let sortMode = 'most-voted';
+// ===================== APPLICATION STATE =====================
+let members = [];           // Cache of all team members from the DB
+let searchQuery = '';       // Active search term (by Name or Role)
+let activeFilter = 'all';   // Active filter option: 'all', 'available', 'unavailable'
 
 // ===================== DOM REFERENCES =====================
-const coffeeGrid     = document.getElementById('coffee-grid');
-const loadingState   = document.getElementById('loading-state');
-const noResults      = document.getElementById('no-results');
-const searchInput    = document.getElementById('search-input');
-const sortSelect     = document.getElementById('sort-select');
+const membersGrid      = document.getElementById('members-grid');
+const loadingState     = document.getElementById('loading-state');
+const noResults        = document.getElementById('no-results');
+const searchInput      = document.getElementById('search-input');
+const filterButtons    = document.querySelectorAll('.filter-btn');
 
-// Stats
-const totalCoffeesEl = document.getElementById('total-coffees-count');
-const totalVotesEl   = document.getElementById('total-votes-count');
-const topCoffeeEl    = document.getElementById('top-coffee-name');
+// Stats Counters
+const totalCountEl     = document.getElementById('total-members-count');
+const availableCountEl = document.getElementById('available-members-count');
+const unavailableCountEl = document.getElementById('unavailable-members-count');
 
-// Sidebar
-const showcaseBody    = document.getElementById('showcase-body');
-const leaderboardList = document.getElementById('leaderboard-list');
+// Toast Container
+const toastContainer   = document.getElementById('toast-container');
 
-// Footer
-const footerCoffees = document.getElementById('footer-coffees');
-const footerVotes   = document.getElementById('footer-votes');
-
-// Toast
-const toastContainer = document.getElementById('toast-container');
-
-// ===================== INIT =====================
+// ===================== INITIALIZATION =====================
 document.addEventListener('DOMContentLoaded', () => {
+  // 1. Fetch initial data from backend
   fetchAndRender();
 
+  // 2. Setup Search listener
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value.trim().toLowerCase();
     renderGrid();
   });
 
-  sortSelect.addEventListener('change', () => {
-    sortMode = sortSelect.value;
-    renderGrid();
+  // 3. Setup Filter listeners
+  filterButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      // Toggle active classes
+      filterButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      
+      // Update active filter and re-render
+      activeFilter = btn.dataset.filter;
+      renderGrid();
+    });
   });
 });
 
-// ===================== API CALLS =====================
+// ===================== API COMMUNICATIONS =====================
 
-/** Fetch all coffees from the backend */
-async function fetchCoffees() {
-  const res = await fetch(`${API_BASE}/coffees`);
-  if (!res.ok) throw new Error(`Failed to fetch coffees (${res.status})`);
-  return res.json();
+/**
+ * Fetch all team members.
+ */
+async function apiGetMembers() {
+  const response = await fetch(API_BASE);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `Failed to fetch team members (${response.status})`);
+  }
+  return response.json();
 }
 
-/** Post a vote for the given coffee ID */
-async function postVote(coffeeId) {
-  const res = await fetch(`${API_BASE}/vote`, {
-    method: 'POST',
+/**
+ * Update availability status for a member.
+ */
+async function apiUpdateAvailability(memberId, available) {
+  const response = await fetch(`${API_BASE}/${memberId}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ coffee_id: coffeeId })
+    body: JSON.stringify({ available })
   });
-  if (!res.ok) throw new Error(`Vote failed (${res.status})`);
-  return res.json();
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `Failed to update status (${response.status})`);
+  }
+  return response.json();
 }
 
-// ===================== MAIN FETCH + RENDER =====================
+// ===================== CORE WORKFLOWS =====================
 
+/**
+ * Initial load. Fetches members and draws the view.
+ */
 async function fetchAndRender() {
   showLoading(true);
   try {
-    coffees = await fetchCoffees();
+    members = await apiGetMembers();
     renderGrid();
     updateStats();
-    updateSidebar();
   } catch (err) {
     console.error(err);
-    showToast('Could not load coffees. Is the server running?', 'error');
+    showToast(err.message || 'Could not connect to the server.', 'error');
+    // Ensure numbers stay clear
+    totalCountEl.textContent = '—';
+    availableCountEl.textContent = '—';
+    unavailableCountEl.textContent = '—';
   } finally {
     showLoading(false);
   }
 }
 
-// ===================== RENDER COFFEE GRID =====================
-
-/** Sort + filter, then re-render the coffee grid */
+/**
+ * Filters the member list by search input and status, then updates the DOM.
+ */
 function renderGrid() {
-  let list = [...coffees];
+  // Clear list
+  membersGrid.innerHTML = '';
 
-  // Filter
+  // 1. Filter
+  let filtered = [...members];
+
+  // Search Filter (Name or Role)
   if (searchQuery) {
-    list = list.filter(c =>
-      c.name.toLowerCase().includes(searchQuery) ||
-      (c.description || '').toLowerCase().includes(searchQuery)
+    filtered = filtered.filter(m =>
+      m.name.toLowerCase().includes(searchQuery) ||
+      m.role.toLowerCase().includes(searchQuery)
     );
   }
 
-  // Sort
-  switch (sortMode) {
-    case 'most-voted':
-      list.sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
-      break;
-    case 'least-voted':
-      list.sort((a, b) => a.votes - b.votes || a.name.localeCompare(b.name));
-      break;
-    case 'alphabetical':
-      list.sort((a, b) => a.name.localeCompare(b.name));
-      break;
+  // Status Filter
+  if (activeFilter === 'available') {
+    filtered = filtered.filter(m => m.available === true);
+  } else if (activeFilter === 'unavailable') {
+    filtered = filtered.filter(m => m.available === false);
   }
 
-  // Clear grid (except loading)
-  const existingCards = coffeeGrid.querySelectorAll('.coffee-card');
-  existingCards.forEach(c => c.remove());
-
-  // No results message
-  if (list.length === 0) {
+  // 2. Empty States
+  if (filtered.length === 0) {
     noResults.classList.remove('hidden');
+    membersGrid.classList.add('hidden');
     return;
   }
-  noResults.classList.add('hidden');
 
-  // Render cards with staggered animation delay
-  list.forEach((coffee, i) => {
-    const card = buildCard(coffee, i);
-    coffeeGrid.appendChild(card);
+  noResults.classList.add('hidden');
+  membersGrid.classList.remove('hidden');
+
+  // 3. Render cards with a staggered entrance delay
+  filtered.forEach((member, index) => {
+    const card = buildMemberCard(member, index);
+    membersGrid.appendChild(card);
   });
 }
 
-/** Builds a coffee card DOM element */
-function buildCard(coffee, index) {
+/**
+ * Constructs a member card element.
+ */
+function buildMemberCard(member, index) {
   const card = document.createElement('article');
-  card.className = 'coffee-card';
+  card.className = `member-card ${member.available ? 'available-state' : 'unavailable-state'}`;
   card.setAttribute('role', 'listitem');
-  card.setAttribute('data-id', coffee.id);
-  card.style.animationDelay = `${index * 0.06}s`;
+  card.setAttribute('data-id', member.id);
+  card.style.animationDelay = `${index * 0.05}s`;
 
-  const imgSrc = `assets/${coffee.image}`;
-  const voteWord = coffee.votes === 1 ? 'vote' : 'votes';
+  const initials = getInitials(member.name);
+  const statusText = member.available ? 'Available' : 'Unavailable';
+  const isChecked = member.available ? 'checked' : '';
 
   card.innerHTML = `
-    <div class="card-image-wrap">
-      <img
-        class="card-img"
-        src="${imgSrc}"
-        alt="A cup of ${escHtml(coffee.name)}"
-        loading="lazy"
-        onerror="this.src='assets/espresso.png'"
-      />
-      <div class="vote-badge" id="badge-${coffee.id}">
-        ☕ <span class="badge-count">${coffee.votes}</span>
+    <div class="card-header">
+      <div class="avatar-wrapper">
+        <div class="avatar-circle" aria-label="${escHtml(member.name)} avatar">${initials}</div>
+        <span class="status-dot" aria-hidden="true"></span>
       </div>
+      <span class="availability-badge" id="badge-${member.id}">${statusText}</span>
     </div>
-    <div class="card-body">
-      <h3 class="card-name">${escHtml(coffee.name)}</h3>
-      <p class="card-desc">${escHtml(coffee.description || '')}</p>
-      <button
-        class="vote-btn"
-        id="vote-btn-${coffee.id}"
-        aria-label="Vote for ${escHtml(coffee.name)}"
-        onclick="handleVote(${coffee.id}, this)"
-      >
-        ☕ Vote for ${escHtml(coffee.name)}
-      </button>
+    <div class="card-info">
+      <h3 class="member-name">${escHtml(member.name)}</h3>
+      <p class="member-role">${escHtml(member.role)}</p>
+    </div>
+    <div class="card-action">
+      <span class="toggle-label-text">Availability</span>
+      <label class="switch-container">
+        <input 
+          type="checkbox" 
+          id="toggle-${member.id}" 
+          ${isChecked} 
+          aria-label="Toggle availability for ${escHtml(member.name)}"
+          onchange="handleToggle(${member.id}, this)"
+        />
+        <span class="slider-knob"></span>
+      </label>
     </div>
   `;
 
   return card;
 }
 
-// ===================== VOTING =====================
+// ===================== EVENT HANDLERS =====================
 
-async function handleVote(coffeeId, btn) {
-  // Ripple effect
-  createRipple(btn, event);
+/**
+ * Handles the change event from the availability checkbox.
+ * Implements Optimistic UI Updates for maximum responsiveness.
+ */
+async function handleToggle(memberId, checkbox) {
+  const newStatus = checkbox.checked;
+  const card = checkbox.closest('.member-card');
+  const badge = document.getElementById(`badge-${memberId}`);
 
-  // Disable button while request is in flight
-  btn.classList.add('loading');
-  btn.textContent = 'Voting…';
+  // Cache previous state in case we need to roll back
+  const originalStatus = !newStatus;
+
+  // OPTIMISTIC UPDATE: Update visual styles immediately
+  updateCardAppearance(card, badge, newStatus);
+  
+  // Locally update cache for real-time stats updates
+  const member = members.find(m => m.id === memberId);
+  if (member) member.available = newStatus;
+  updateStats();
 
   try {
-    const result = await postVote(coffeeId);
-
-    if (result.success) {
-      // Update local cache
-      const coffee = coffees.find(c => c.id === coffeeId);
-      if (coffee) coffee.votes = result.new_votes;
-
-      // Update the badge on the card
-      updateBadge(coffeeId, result.new_votes);
-
-      // Refresh stats and sidebar
-      updateStats();
-      updateSidebar();
-
-      showToast(`Voted for ${coffee ? coffee.name : 'coffee'}! ☕`, 'success');
-    } else {
-      showToast(result.error || 'Vote failed. Try again.', 'error');
-    }
+    // Send API call to database
+    await apiUpdateAvailability(memberId, newStatus);
+    showToast(`${member ? member.name : 'Team member'} status updated successfully!`, 'success');
   } catch (err) {
     console.error(err);
-    showToast('Network error. Is the backend running?', 'error');
-  } finally {
-    btn.classList.remove('loading');
-    const coffee = coffees.find(c => c.id === coffeeId);
-    btn.textContent = `☕ Vote for ${coffee ? coffee.name : 'this coffee'}`;
+    showToast(err.message || 'Failed to update database. Reverting...', 'error');
+
+    // ROLLBACK: Revert styles and checkbox state
+    checkbox.checked = originalStatus;
+    updateCardAppearance(card, badge, originalStatus);
+    
+    // Revert local cache state and re-compute stats
+    if (member) member.available = originalStatus;
+    updateStats();
   }
 }
 
-/** Animates and updates the vote badge on a card */
-function updateBadge(coffeeId, newVotes) {
-  const badge = document.getElementById(`badge-${coffeeId}`);
-  if (!badge) return;
-  const countEl = badge.querySelector('.badge-count');
-  if (countEl) countEl.textContent = newVotes;
-  badge.classList.remove('pulse');
-  void badge.offsetWidth; // Force reflow to restart animation
-  badge.classList.add('pulse');
-  badge.addEventListener('animationend', () => badge.classList.remove('pulse'), { once: true });
+// ===================== HELPER FUNCTIONS =====================
+
+/**
+ * Updates card classes and badge text immediately on action.
+ */
+function updateCardAppearance(card, badge, isAvailable) {
+  if (isAvailable) {
+    card.classList.remove('unavailable-state');
+    card.classList.add('available-state');
+    if (badge) badge.textContent = 'Available';
+  } else {
+    card.classList.remove('available-state');
+    card.classList.add('unavailable-state');
+    if (badge) badge.textContent = 'Unavailable';
+  }
 }
 
-// ===================== STATS DASHBOARD =====================
-
+/**
+ * Recalculates stats from the local cache and updates the UI counters.
+ */
 function updateStats() {
-  const total = coffees.reduce((sum, c) => sum + c.votes, 0);
-  const top   = coffees.reduce((best, c) => c.votes > (best?.votes ?? -1) ? c : best, null);
+  const total = members.length;
+  const available = members.filter(m => m.available).length;
+  const unavailable = total - available;
 
-  animateNumber(totalCoffeesEl, coffees.length);
-  animateNumber(totalVotesEl, total);
-  topCoffeeEl.textContent = top ? top.name : '—';
-
-  // Footer
-  footerCoffees.textContent = coffees.length;
-  footerVotes.textContent   = total;
+  totalCountEl.textContent = total;
+  availableCountEl.textContent = available;
+  unavailableCountEl.textContent = unavailable;
 }
 
-/** Animates a counter element from its current value to a new target */
-function animateNumber(el, target) {
-  const current = parseInt(el.textContent) || 0;
-  if (current === target) return;
-
-  el.classList.remove('pop');
-  void el.offsetWidth;
-  el.classList.add('pop');
-  el.addEventListener('animationend', () => el.classList.remove('pop'), { once: true });
-
-  el.textContent = target;
+/**
+ * Generates initials from a full name.
+ * e.g., "John Doe" -> "JD", "Emily" -> "E", "Chris Wilson" -> "CW"
+ */
+function getInitials(name) {
+  if (!name) return '?';
+  const parts = name.split(' ').filter(part => part.trim().length > 0);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
 }
 
-// ===================== SIDEBAR (SHOWCASE + LEADERBOARD) =====================
-
-function updateSidebar() {
-  updateShowcase();
-  updateLeaderboard();
-}
-
-function updateShowcase() {
-  const sorted = [...coffees].sort((a, b) => b.votes - a.votes);
-  const top = sorted[0];
-
-  if (!top || top.votes === 0) {
-    showcaseBody.innerHTML = `<div class="showcase-placeholder">Cast the first vote!</div>`;
-    return;
-  }
-
-  showcaseBody.innerHTML = `
-    <div class="showcase-img-wrap">
-      <img
-        class="showcase-img"
-        src="assets/${top.image}"
-        alt="${escHtml(top.name)}"
-        onerror="this.src='assets/espresso.png'"
-      />
-    </div>
-    <p class="showcase-name">${escHtml(top.name)}</p>
-    <p class="showcase-votes">🏆 ${top.votes} ${top.votes === 1 ? 'vote' : 'votes'}</p>
-  `;
-}
-
-function updateLeaderboard() {
-  const sorted = [...coffees].sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
-  const maxVotes = sorted[0]?.votes || 1;
-  const medals = ['🥇', '🥈', '🥉'];
-
-  leaderboardList.innerHTML = '';
-  sorted.forEach((coffee, i) => {
-    const pct = maxVotes > 0 ? Math.max(4, Math.round((coffee.votes / maxVotes) * 100)) : 4;
-    const rankDisplay = medals[i] || `${i + 1}`;
-    const li = document.createElement('li');
-    li.className = 'leaderboard-item';
-    li.style.animationDelay = `${i * 0.05}s`;
-    li.innerHTML = `
-      <span class="lb-rank">${rankDisplay}</span>
-      <div class="lb-info">
-        <div class="lb-name">${escHtml(coffee.name)}</div>
-        <div class="lb-bar-wrap">
-          <div class="lb-bar" style="width: ${pct}%"></div>
-        </div>
-      </div>
-      <span class="lb-votes">${coffee.votes}</span>
-    `;
-    leaderboardList.appendChild(li);
-  });
-}
-
-// ===================== UTILITIES =====================
-
-/** Show or hide the loading spinner */
+/**
+ * Toggles the visibility of the loading spinner.
+ */
 function showLoading(show) {
   if (show) {
-    loadingState.style.display = 'flex';
+    loadingState.classList.remove('hidden');
+    membersGrid.classList.add('hidden');
+    noResults.classList.add('hidden');
   } else {
-    loadingState.style.display = 'none';
+    loadingState.classList.add('hidden');
   }
 }
 
-/** Create a ripple effect at the click position inside a button */
-function createRipple(btn, evt) {
-  const rect   = btn.getBoundingClientRect();
-  const size   = Math.max(btn.offsetWidth, btn.offsetHeight);
-  const x      = (evt?.clientX ?? rect.left + rect.width / 2) - rect.left - size / 2;
-  const y      = (evt?.clientY ?? rect.top + rect.height / 2) - rect.top - size / 2;
-  const ripple = document.createElement('span');
-  ripple.className = 'ripple';
-  ripple.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px;`;
-  btn.appendChild(ripple);
-  ripple.addEventListener('animationend', () => ripple.remove());
-}
-
-/** Show a toast notification */
-function showToast(msg, type = 'success') {
-  const icon  = type === 'success' ? '✅' : '❌';
+/**
+ * Creates and animatedly pushes a toast notification to the user.
+ */
+function showToast(message, type = 'success') {
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${escHtml(msg)}</span>`;
+  
+  const icon = type === 'success' ? '⚡' : '⚠️';
+  toast.innerHTML = `
+    <span class="toast-icon" aria-hidden="true">${icon}</span>
+    <span class="toast-message">${escHtml(message)}</span>
+  `;
+
   toastContainer.appendChild(toast);
 
+  // Staggered remove
   setTimeout(() => {
-    toast.style.animation = 'toast-out 0.3s ease forwards';
-    toast.addEventListener('animationend', () => toast.remove());
-  }, 3200);
+    toast.classList.add('fadeOut');
+    toast.addEventListener('transitionend', () => {
+      toast.remove();
+    });
+  }, 3500);
 }
 
-/** Escape HTML special characters to prevent XSS */
+/**
+ * Quick helper to escape HTML and prevent potential XSS injection vectors.
+ */
 function escHtml(str) {
-  if (!str) return '';
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/'/g, '&#039;');
 }

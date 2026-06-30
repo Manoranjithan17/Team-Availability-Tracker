@@ -17,3 +17,6 @@ ENV/
 .vscode/
 .idea/
 .DS_Store
+
+# Nested projects
+quote-generator/
